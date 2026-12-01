@@ -90,10 +90,15 @@ export async function syncNow() {
     } while (got.length === 500);
     await db.meta('lastPull', cursor);
     // 2) subir archivos (PDF, fotos, fuentes)
+    // si un archivo no sube (por ejemplo, un PDF de más de 50 MB en la nube gratuita), sigue con los demás y con tus cambios
+    const blobFails = [];
     for (const b of await db.pendingBlobs()) {
-      await api(`/storage/v1/object/blobs/${s.user}/${encodeURIComponent(b.id)}`, { method: 'POST', headers: { 'Content-Type': b.type || 'application/octet-stream', 'x-upsert': 'true' }, body: b.blob });
-      await db.setBlobUploaded(b.id);
+      try {
+        await api(`/storage/v1/object/blobs/${s.user}/${encodeURIComponent(b.id)}`, { method: 'POST', headers: { 'Content-Type': b.type || 'application/octet-stream', 'x-upsert': 'true' }, body: b.blob });
+        await db.setBlobUploaded(b.id);
+      } catch (e) { console.warn('No subió', b.id, e); blobFails.push(((b.blob?.size || 0) / 1048576).toFixed(0) + ' MB: ' + e.message.slice(0, 80)); }
     }
+    try { localStorage.setItem('blobFails', JSON.stringify(blobFails)); } catch { }
     // 3) subir cambios locales
     const dirty = await db.dirtyItems();
     for (let i = 0; i < dirty.length; i += 100) {
@@ -105,7 +110,7 @@ export async function syncNow() {
       const stamps = {}; chunk.forEach(r => stamps[r.id] = r.updatedAt);
       await db.markClean(chunk.map(r => r.id), stamps);
     }
-    set({ status: 'ok', last: Date.now(), error: '' });
+    set({ status: 'ok', last: Date.now(), error: blobFails.length ? `${blobFails.length} archivo(s) no subieron a la nube (la nube gratuita acepta hasta ~50 MB por archivo).` : '' });
   } catch (e) {
     console.warn(e);
     set({ status: navigator.onLine ? 'error' : 'offline', error: e.message });
@@ -115,14 +120,14 @@ export async function syncNow() {
 }
 
 async function fetchRemoteBlob(id) {
-  if (!getSes()) return null;
+  if (!getSes()) { window.__lastBlobErr = 'en este navegador no has entrado a tu cuenta de la nube'; return null; }
   try {
     const s = await token();
     const r = await api(`/storage/v1/object/authenticated/blobs/${s.user}/${encodeURIComponent(id)}`);
     const b = await r.blob();
     await db.putBlob(id, b, { uploaded: 1 });
     return b;
-  } catch (e) { console.warn('No se pudo bajar', id, e); return null; }
+  } catch (e) { console.warn('No se pudo bajar', id, e); window.__lastBlobErr = /not.?found|404|object/i.test(e.message) ? 'ese archivo nunca llegó a subirse a tu nube (desde el dispositivo donde lo cargaste)' : e.message; return null; }
 }
 window.__fetchRemoteBlob = fetchRemoteBlob;
 

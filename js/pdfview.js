@@ -163,9 +163,15 @@ export class PdfView {
       blob = await Promise.race([window.__fetchRemoteBlob(this.rec.blob), new Promise(r => setTimeout(() => r(null), 120000))]);
     }
     if (!blob) {
-      msg.replaceChildren('Este PDF todavía no está en este dispositivo y no bajó de tu nube.',
+      const why = window.__lastBlobErr || (window.__fetchRemoteBlob ? 'no respondió a tiempo' : '');
+      msg.replaceChildren('El archivo de «' + this.rec.name + '» no está en este navegador y no bajó de tu nube' + (why ? ': ' + why : '') + '.',
+        h('small', { class: 'pdf-msg-tip' }, 'Si tienes el PDF guardado en esta PC, elígelo y se queda aquí con tus subrayados y tu cronograma.'),
         h('span', { class: 'pdf-msg-acts' },
-          h('button', { class: 'btn primary', onclick: () => import('./home.js').then(m => m.settings('nube')) }, 'Abrir Nube y sincronizar'),
+          h('button', { class: 'btn primary', onclick: async () => {
+            const { pickFile } = await import('./ui.js'); const fs = await pickFile('application/pdf,.pdf', false); const f = fs?.[0] || fs; if (!f || !f.size) return;
+            await db.putBlob(this.rec.blob, f, { type: 'application/pdf' }); location.reload();
+          } }, 'Elegir el archivo PDF de esta PC'),
+          h('button', { class: 'btn', onclick: () => import('./home.js').then(m => m.settings('nube')) }, 'Abrir Nube y sincronizar'),
           h('button', { class: 'btn', onclick: () => location.reload() }, 'Reintentar')));
       return;
     }

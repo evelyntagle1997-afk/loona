@@ -2416,3 +2416,4 @@ html.lite .ag-dije-in, html.lite .agenda.closed .ag-dije-out { animation: none !
 /* v131: aviso del PDF legible y con botones */
 .pdf-pane .pdf-msg, .pdf-pane .empty { color: #F1E6D6 !important; background: rgba(31,19,13,.85); border: 1px solid #55392a; border-radius: 14px; padding: 16px 18px; margin: 24px auto; max-width: 460px; text-align: center; font-size: 15px; line-height: 1.45; }
 .pdf-msg-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+.pdf-msg-tip { display: block; margin-top: 8px; color: #C4A88C; font-size: 13px; }
