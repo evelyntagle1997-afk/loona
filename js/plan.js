@@ -11,7 +11,29 @@ const day0 = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return +d; };
 const dkey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const fmtD = t => new Date(t).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' });
 
-export async function getPlan() { const p = await db.get(PLAN_ID); return p && !p.deleted ? p : { id: PLAN_ID, kind: 'plan', deadline: DEADLINE_DEFAULT, restDays: [0], books: [] }; }
+export async function getPlan() {
+  const p = await db.get(PLAN_ID);
+  const plan = p && !p.deleted ? p : { id: PLAN_ID, kind: 'plan', deadline: DEADLINE_DEFAULT, restDays: [0], books: [] };
+  // una sola vez: Eve pidió estudio intensivo de 6 pm a 1 am, empezando por Historia y una materia a la vez
+  if (!plan.mig129) { plan.mig129 = 1; setIntensive(plan, true); plan.first = 'Historia'; if (plan.books.length) resetPace(plan); if (p && !p.deleted) await db.put(plan); }
+  return plan;
+}
+// ---------- modo intensivo: todos los días de 18:00 a 01:00 (7 horas) ----------
+export const INT_FROM = 18 * 60, INT_MIN = 7 * 60;   // empieza 18:00, dura 420 minutos
+const SHIFT = 4 * 3600e3;   // de madrugada (hasta las 4 am) todavía cuenta como el día anterior
+const isInt = plan => plan.mode === 'intensivo';
+const pnow = plan => Date.now() - (isInt(plan) ? SHIFT : 0);
+const pday = (plan, t) => day0(t - (isInt(plan) ? SHIFT : 0));
+export function setIntensive(plan, on) {
+  if (on && !isInt(plan)) { plan.prevRest = plan.restDays || [0]; plan.mode = 'intensivo'; plan.restDays = []; }
+  if (!on && isInt(plan)) { plan.mode = 'normal'; plan.restDays = plan.prevRest || [0]; }
+  return plan;
+}
+// minutos que toma una unidad: leer y resumir (~4 min por página, mínimo 30) + 10 de pausa
+export const unitMin = ch => (ch.page && ch.end ? Math.max(30, (ch.end - ch.page + 1) * 4) : 60) + 10;
+const hhmm = m => { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+// horario de cada unidad del día en el modo intensivo (18:00, 19:25…)
+export function slots(chs) { let t = INT_FROM; return chs.map(c => { const a = t, b = t + unitMin(c) - 10; t += unitMin(c); return hhmm(a) + '–' + hhmm(b); }); }
 const savePlan = p => db.put(p);
 
 // ---------- capítulos de un PDF ----------
@@ -81,22 +103,36 @@ export async function readChapters(rec) {
 const WEIGHT = [[/biolog/i, 1.35], [/quim/i, 1.25], [/fisic/i, 1.15], [/razonamiento matem|\brm\b/i, .85], [/razonamiento verbal|\brv\b|lengua|portugu/i, 1.0], [/aritm|algebr|matem/i, 1.1], [/geom|trigon/i, 1.05], [/histor|geograf/i, .9]];
 const weightOf = b => (WEIGHT.find(([re]) => re.test((b.subject + ' ' + b.name).normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) || [0, 1])[1];
 const REVIEW_DAYS = 42;
+const dayW = (plan, t) => isInt(plan) ? 1 : (new Date(t).getDay() === 6 ? .5 : 1);
 function studyDays(from, to, rest) { const out = []; for (let t = day0(from); t <= day0(to); t += DAY) if (!rest.includes(new Date(t).getDay())) out.push(t); return out; }
 export function phases(plan) { const end = new Date(plan.deadline + 'T12:00'); return { contentEnd: +end - REVIEW_DAYS * DAY, end: +end }; }
-export function schedule(plan, from = Date.now()) {
+export function schedule(plan, from) {
+  from = from ?? pnow(plan);
   const map = {}; const { contentEnd, end } = phases(plan);
   const books = plan.books.filter(b => !b.paused);
   const days = studyDays(from, contentEnd, plan.restDays || []);
   const st = books.map(b => ({ b, w: weightOf(b), total: b.chapters.length, done: b.chapters.filter(c => c.done).length, queue: b.chapters.map((c, i) => ({ ...c, i })).filter(c => !c.done) }));
   const remaining = st.reduce((a, x) => a + x.queue.length, 0);
   // cola única: materias en orden de prioridad, cada una completa (todos sus libros) antes de la siguiente
-  const order = [...new Set(st.slice().sort((a, c) => c.w - a.w || (a.b.subject || '').localeCompare(c.b.subject || '')).map(x => x.b.subject || x.b.name))];
+  const norm = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const isFirst = x => plan.first && norm(x.b.subject || x.b.name).includes(norm(plan.first));
+  const order = [...new Set(st.slice().sort((a, c) => (isFirst(c) - isFirst(a)) || c.w - a.w || (a.b.subject || '').localeCompare(c.b.subject || '')).map(x => x.b.subject || x.b.name))];
   const seq = order.flatMap(sub => st.filter(x => (x.b.subject || x.b.name) === sub).flatMap(x => x.queue.map(ch => ({ book: x.b.id, name: x.b.name, subject: x.b.subject, ch }))));
-  if (days.length && remaining) {
-    const cap = days.reduce((a, t) => a + (new Date(t).getDay() === 6 ? .5 : 1), 0);
+  if (isInt(plan) && days.length && remaining) {
+    // intensivo: cada día se llena con unidades hasta completar las 7 horas (18:00 a 01:00)
+    for (const t of days) {
+      if (!seq.length) break;
+      let budget = INT_MIN;
+      if (t === day0(from)) books.forEach(b => b.chapters.forEach(c => { if (c.done && c.doneAt && pday(plan, c.doneAt) === t) budget -= unitMin(c); }));
+      const list = [];
+      while (seq.length && (budget >= unitMin(seq[0].ch) || (!list.length && budget >= INT_MIN))) { const x = seq.shift(); budget -= unitMin(x.ch); list.push(x); }
+      if (list.length) (map[dkey(t)] ||= []).push(...list);
+    }
+  } else if (days.length && remaining) {
+    const cap = days.reduce((a, t) => a + dayW(plan, t), 0);
     let acc = 0;
     for (const t of days) {
-      acc += (new Date(t).getDay() === 6 ? .5 : 1) * Math.max(remaining / cap, plan.pace || 0);
+      acc += dayW(plan, t) * Math.max(remaining / cap, plan.pace || 0);
       let n = Math.floor(acc + 1e-9); if (n <= 0) continue; acc -= n;
       // lo que ya terminaste hoy ocupa los lugares de hoy (no aparecen unidades nuevas al completar el plan)
       if (t === day0(from)) { const dt = books.reduce((a, b) => a + b.chapters.filter(c => c.done && c.doneAt && day0(c.doneAt) === t).length, 0); n = Math.max(0, n - dt); if (!n) continue; }
@@ -111,14 +147,15 @@ export function schedule(plan, from = Date.now()) {
   return map;
 }
 // ritmo diario fijo (unidades por día de estudio), calculado cuando agregas o quitas libros
-function capacity(plan, from) { const { contentEnd } = phases(plan); return studyDays(from, contentEnd, plan.restDays || []).reduce((a, t) => a + (new Date(t).getDay() === 6 ? .5 : 1), 0); }
+function capacity(plan, from) { const { contentEnd } = phases(plan); return studyDays(from, contentEnd, plan.restDays || []).reduce((a, t) => a + dayW(plan, t), 0); }
 const pendingUnits = plan => plan.books.filter(b => !b.paused).reduce((a, b) => a + b.chapters.filter(c => !c.done).length, 0);
-export function resetPace(plan) { const cap = capacity(plan, Date.now()); plan.pace = cap ? +(pendingUnits(plan) / cap).toFixed(3) : 0; plan.paceFrom = day0(Date.now()); plan.paceDone = plan.books.filter(b => !b.paused).reduce((a, b) => a + b.chapters.filter(c => c.done).length, 0); return plan; }
+export function resetPace(plan) { const cap = capacity(plan, pnow(plan)); plan.pace = cap ? +(pendingUnits(plan) / cap).toFixed(3) : 0; plan.paceFrom = pday(plan, Date.now()); plan.paceDone = plan.books.filter(b => !b.paused).reduce((a, b) => a + b.chapters.filter(c => c.done).length, 0); return plan; }
 // cuántos días vas adelantada (+) o atrasada (−) respecto al ritmo
 export function progressInfo(plan) {
   if (!plan.pace) return null;
+  if (isInt(plan)) { const map = schedule(plan); const last = Object.keys(map).filter(k => map[k].some(x => !x.review)).sort().at(-1); return { days: 0, finish: last ? new Date(last + 'T12:00') : null, intensive: true }; }
   const done = plan.books.filter(b => !b.paused).reduce((a, b) => a + b.chapters.filter(c => c.done).length, 0);
-  const capSince = studyDays(plan.paceFrom, Date.now() - DAY, plan.restDays || []).reduce((a, t) => a + (new Date(t).getDay() === 6 ? .5 : 1), 0);
+  const capSince = studyDays(plan.paceFrom, Date.now() - DAY, plan.restDays || []).reduce((a, t) => a + dayW(plan, t), 0);
   const expected = (plan.paceDone || 0) + plan.pace * capSince;
   const days = Math.round((done - expected) / plan.pace);
   const map = schedule(plan); const last = Object.keys(map).filter(k => map[k].some(x => !x.review)).sort().at(-1);
@@ -126,12 +163,12 @@ export function progressInfo(plan) {
 }
 // siguientes unidades para adelantar (de los próximos días)
 export function nextUnits(plan, n = 4) {
-  const map = schedule(plan), today = dkey(Date.now()), out = [];
+  const map = schedule(plan), today = dkey(pnow(plan)), out = [];
   for (const k of Object.keys(map).sort()) { if (k <= today) continue; for (const x of map[k]) if (!x.review && out.length < n) out.push(x); if (out.length >= n) break; }
   return out;
 }
-export async function todayPlan() { const p = await getPlan(); return (schedule(p)[dkey(Date.now())] || []).filter(x => !x.review); }
-export async function isReviewDay() { const p = await getPlan(); return Date.now() > phases(p).contentEnd; }
+export async function todayPlan() { const p = await getPlan(); return (schedule(p)[dkey(pnow(p))] || []).filter(x => !x.review); }
+export async function isReviewDay() { const p = await getPlan(); return pnow(p) > phases(p).contentEnd; }
 const groupByBook = items => { const g = {}; items.filter(x => !x.review).forEach(x => (g[x.book] ||= { id: x.book, name: x.name, subject: x.subject, chs: [] }).chs.push(x.ch)); return Object.values(g); };
 export const planLine = items => items.some(x => x.review) && !items.some(x => !x.review) ? 'repaso general y simulado' : groupByBook(items).map(g => `${g.subject || g.name}: ${g.chs.length === 1 ? '«' + g.chs[0].title + '»' : g.chs.length + ' unidades'}`).join(' · ');
 
@@ -201,19 +238,23 @@ export async function openPlan() {
     const subjects = await db.all('subject'), pdfs = (await db.all('pdf')).filter(p => !p.deleted);
     const sName = id => subjects.find(s => s.id === id)?.name || '';
     const { contentEnd, end } = phases(plan);
-    const map = schedule(plan), todayK = dkey(Date.now());
+    const map = schedule(plan), todayK = dkey(pnow(plan));
     const today = (map[todayK] || []).filter(x => !x.review);
-    plan.books.forEach(b => b.chapters.forEach((c, i) => { if (c.done && c.doneAt && dkey(c.doneAt) === todayK) today.push({ book: b.id, name: b.name, subject: b.subject, ch: { ...c, i } }); }));
+    plan.books.forEach(b => b.chapters.forEach((c, i) => { if (c.done && c.doneAt && dkey(c.doneAt - (isInt(plan) ? SHIFT : 0)) === todayK) today.push({ book: b.id, name: b.name, subject: b.subject, ch: { ...c, i } }); }));
     const active = plan.books.filter(b => !b.paused);
     const totalCh = active.reduce((a, b) => a + b.chapters.length, 0), doneCh = active.reduce((a, b) => a + b.chapters.filter(c => c.done).length, 0);
     const daysLeft = Math.max(0, Math.ceil((day0(end) - day0(Date.now())) / DAY)), contentLeft = Math.max(0, Math.ceil((contentEnd - Date.now()) / DAY));
     const inReview = Date.now() > contentEnd;
+    let contentLeftI = contentLeft;
+    if (isInt(plan)) { const ks = Object.keys(map).filter(k => map[k].some(x => !x.review)).sort(); contentLeftI = ks.length ? Math.max(1, Math.round((+new Date(ks.at(-1) + 'T12:00') - pday(plan, Date.now())) / DAY) + 1) : 0; }
     // hoy
-    const todayBox = h('div', { class: 'plan-today' }, h('h3', {}, 'Hoy · ' + fmtD(Date.now())),
+    const tsl = isInt(plan) ? slots(today.map(x => x.ch)) : [];
+    const slotOf = c => { const k = today.findIndex(x => x.ch === c || (x.book && x.ch.i === c.i && x.ch.title === c.title)); return k >= 0 && tsl[k] ? tsl[k] + ' · ' : ''; };
+    const todayBox = h('div', { class: 'plan-today' }, h('h3', {}, 'Hoy · ' + fmtD(pnow(plan)) + (isInt(plan) ? ' · 18:00 a 01:00' : '')),
       ...(inReview ? [h('p', {}, 'Fase de repaso: rehace tus errores, repasa tus láminas y haz un simulado ENEM.')]
         : today.length ? groupByBook(today).map(g => h('div', { class: 'plan-book' }, h('b', {}, (g.subject ? g.subject + ' — ' : '') + g.name),
-          ...g.chs.map(c => h('label', { class: 'plan-ch' + (c.auto ? ' auto' : '') }, h('input', { type: 'checkbox', checked: !!c.done, onchange: e => setDone(g.id, c.i, e.target.checked) }), h('span', {}, c.title + (c.page ? ` · pág. ${c.page}${c.end ? '–' + c.end : ''}` : '') + (c.auto ? ' · se completó sola ✓' : ''))))))
-        : [h('p', { class: 'opt-hint' }, plan.books.length ? (new Date().getDay() === 0 ? 'Domingo de descanso. Mañana seguimos.' : 'Hoy no tienes unidades nuevas: repasa tus errores o adelanta.') : 'Importa tus PDF y armo tu cronograma.')]),
+          ...g.chs.map(c => h('label', { class: 'plan-ch' + (c.auto ? ' auto' : '') }, h('input', { type: 'checkbox', checked: !!c.done, onchange: e => setDone(g.id, c.i, e.target.checked) }), h('span', {}, (isInt(plan) ? slotOf(c) : '') + c.title + (c.page ? ` · pág. ${c.page}${c.end ? '–' + c.end : ''}` : '') + (c.auto ? ' · se completó sola ✓' : ''))))))
+        : [h('p', { class: 'opt-hint' }, plan.books.length ? (!isInt(plan) && new Date().getDay() === 0 ? 'Domingo de descanso. Mañana seguimos.' : 'Hoy no tienes unidades nuevas: repasa tus errores o adelanta.') : 'Importa tus PDF y armo tu cronograma.')]),
       h('p', { class: 'opt-hint' }, 'Tip: si lees las páginas de la unidad en el PDF, se marca sola.'));
     // seguir estudiando: las siguientes unidades, para adelantar cuando todavía tienes energía
     const todayDone = today.length && today.every(x => x.ch.done);
@@ -252,14 +293,20 @@ export async function openPlan() {
     } }, 'Importar mis PDF base (crea materias y cuadernos)');
     const dl = h('input', { class: 'field', type: 'date', value: plan.deadline, onchange: async e => { const p = await getPlan(); p.deadline = e.target.value || DEADLINE_DEFAULT; resetPace(p); await savePlan(p); draw(); } });
     const restRow = h('div', { class: 'ie-row' }, h('span', { class: 'opt-hint' }, 'Días de descanso:'), ...['D', 'L', 'M', 'X', 'J', 'V', 'S'].map((n, i) => h('button', { class: 'chip' + ((plan.restDays || []).includes(i) ? ' on' : ''), onclick: async () => { const p = await getPlan(); const r = new Set(p.restDays || []); r.has(i) ? r.delete(i) : r.add(i); p.restDays = [...r]; resetPace(p); await savePlan(p); draw(); } }, n)));
+    const subjNames = [...new Set(plan.books.map(b => b.subject || b.name))];
+    const modeRow = h('div', { class: 'ie-row' }, h('span', { class: 'opt-hint' }, 'Ritmo:'),
+      ...[['intensivo', 'Intensivo: todos los días 6 pm a 1 am'], ['normal', 'Normal: repartido hasta la fecha']].map(([k, n]) => h('button', { class: 'chip' + ((isInt(plan) ? 'intensivo' : 'normal') === k ? ' on' : ''), onclick: async () => { const p = await getPlan(); setIntensive(p, k === 'intensivo'); resetPace(p); await savePlan(p); draw(); } }, n)));
+    const firstSel = h('select', { class: 'field', onchange: async e => { const p = await getPlan(); p.first = e.target.value; await savePlan(p); draw(); } },
+      h('option', { value: '' }, 'Lo que más cuenta para Medicina'), ...subjNames.map(n => { const o = h('option', { value: n }, n); if (plan.first && n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(plan.first.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase())) o.selected = true; return o; }));
+    const firstRow = h('div', { class: 'ie-row' }, h('span', { class: 'opt-hint' }, 'Empezar por:'), firstSel);
     const G = await import('./game.js');
     body.replaceChildren(
       G.hud(),
-      h('div', { class: 'errv-top' }, h('div', {}, h('b', { class: 'errv-big' }, String(contentLeft)), h('small', {}, 'días de contenido')), h('div', {}, h('b', { class: 'errv-big' }, String(daysLeft)), h('small', {}, 'días hasta la meta')), h('div', {}, h('b', { class: 'errv-big' }, `${doneCh}/${totalCh}`), h('small', {}, 'unidades')), h('div', {}, h('b', { class: 'errv-big' }, totalCh ? Math.round(doneCh / totalCh * 100) + '%' : '0%'), h('small', {}, 'avance'))),
+      h('div', { class: 'errv-top' }, h('div', {}, h('b', { class: 'errv-big' }, String(contentLeftI)), h('small', {}, isInt(plan) ? 'días de contenido (intensivo)' : 'días de contenido')), h('div', {}, h('b', { class: 'errv-big' }, String(daysLeft)), h('small', {}, 'días hasta la meta')), h('div', {}, h('b', { class: 'errv-big' }, `${doneCh}/${totalCh}`), h('small', {}, 'unidades')), h('div', {}, h('b', { class: 'errv-big' }, totalCh ? Math.round(doneCh / totalCh * 100) + '%' : '0%'), h('small', {}, 'avance'))),
       h('div', { class: 'plan-phases' }, h('span', { class: inReview ? '' : 'on' }, `Fase 1 · Contenido (hasta ${new Date(contentEnd).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' })})`), h('span', { class: inReview ? 'on' : '' }, 'Fase 2 · Repaso general y simulados (6 semanas)')),
       ...(paceRow ? [paceRow] : []), todayBox, ...(aheadBox ? [aheadBox] : []), ...(next.childNodes.length ? [h('div', {}, h('h3', {}, 'Próximos días'), next)] : []),
       h('h3', {}, 'Mis libros'), books, h('div', { class: 'ie-row' }, impBtn), status, h('div', { class: 'ie-row' }, sel, addBtn),
-      h('div', { class: 'ie-row' }, h('span', { class: 'opt-hint' }, 'Terminar todo antes de:'), dl), restRow,
+      modeRow, firstRow, h('div', { class: 'ie-row' }, h('span', { class: 'opt-hint' }, 'Terminar todo antes de:'), dl), ...(isInt(plan) ? [] : [restRow]),
       h('p', { class: 'opt-hint' }, 'Cómo está armado: una materia a la vez; cuando la terminas empieza la siguiente (primero Biología, Química, Física y Matemática, que cuentan más para Medicina). Lo ya estudiado vuelve en tus repasos de errores para que no se olvide. Los capítulos largos se parten en unidades de máx. ~20 páginas. El sábado es más liviano, el domingo descansas, y las últimas 6 semanas son solo de repaso y simulados. El ritmo diario es fijo: si adelantas, terminas antes y ganas semanas de repaso; si te atrasas, lo pendiente se reparte solo en los días que quedan. Si dos ediciones del mismo libro, uso la nueva y pauso la anterior.'));
   };
   await draw();
