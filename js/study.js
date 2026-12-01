@@ -57,7 +57,8 @@ export async function renderStudy(app, go, { pdfId, nbId, exportOnly }) {
     const it = (ic, label, hash, cur) => { const b = item(ic, label, hash, cur); b.querySelector('span').textContent = label; return b; };
     const sec = (t, ...xs) => xs.length ? h('div', { class: 'gm-sec' }, h('p', { class: 'gm-h' }, t), ...xs) : null;
     m = modal({ title: 'Ir a…', body: h('div', { class: 'gm' },
-      sec('Inicio', it('home', 'Portada (inicio y Ajustes)', '#/')),
+      sec('Inicio', it('home', 'Portada (inicio y Ajustes)', '#/'),
+        h('button', { class: 'gm-item', html: icon('cloud', 18) + '<span>Nube: sincronizar mis PDF y cuadernos</span>', onclick: () => { m.close(); import('./home.js').then(H => H.settings('nube')); } })),
       sec(subject?.name || 'Esta materia', it('back', 'Ver la materia', `#/m/${subjectId}`),
         ...nbs.map(n => it('book', n.name, pdf ? `#/e/${pdf.id}?nb=${n.id}` : `#/c/${n.id}`, n.id === nb.id)),
         ...pdfsHere.map(p => it('pdf', p.name, `#/e/${p.id}?nb=${nb.id}`, p.id === pdf?.id))),
