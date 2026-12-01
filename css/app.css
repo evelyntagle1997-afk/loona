@@ -2383,3 +2383,6 @@ html.lite .ag-dije-in, html.lite .agenda.closed .ag-dije-out { animation: none !
 .pdf-card small { color: #C4A88C !important; }
 .pdf-pane::after, .nb-pane::after { border-color: rgba(230,200,160,.38) !important; }
 .nb-inner[data-tone=dark] { --dot: rgba(230,200,160,.18); }
+
+/* v124: volúmenes de Loona */
+.loona-set .opt-range { flex-wrap: wrap; margin: 6px 0; } .loona-set .opt-range input { flex: 1 1 140px; accent-color: #C08A5B; } .loona-set .vol-n { min-width: 3.2em; text-align: right; color: #F1E6D6; }

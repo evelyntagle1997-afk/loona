@@ -4,7 +4,7 @@
 import * as db from './db.js';
 import { toast } from './ui.js';
 import { localCommand } from './cmds.js';
-import { PERSONA, nowCtx, doAction, memCtx, rememberTurn, visual, refreshAgendaCtx } from './loona.js';
+import { PERSONA, nowCtx, doAction, memCtx, rememberTurn, visual, refreshAgendaCtx, volPref } from './loona.js';
 
 const MODELS = ['gemini-3.8-live', 'gemini-3.1-flash-live-preview', 'gemini-2.5-flash-native-audio-preview-12-2025'];
 const WS = key => `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(key)}`;
@@ -73,6 +73,8 @@ export async function startLive({ firstText = '', onEnd } = {}) {
   const { ws } = conn;
   // --- salida: audio PCM 24 kHz encadenado sin cortes ---
   const out = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+  const outGain = out.createGain(); outGain.connect(out.destination);   // su voz en la llamada respeta tu volumen
+  import('./music.js').then(M => { outGain.gain.value = (M.musicOn() ? volPref('loonaVolMusica', 40) : volPref('loonaVol', 70)) / 100; }).catch(() => { outGain.gain.value = volPref('loonaVol', 70) / 100; });
   let next = 0; const playing = new Set();
   const M = await import('./music.js').catch(() => null);
   const setTalking = on => { if (on) M?.duck(true, 'live'); else M?.duck(false, 'live'); emit({ talking: on }); };
@@ -80,7 +82,7 @@ export async function startLive({ firstText = '', onEnd } = {}) {
     const raw = atob(data), n = raw.length >> 1, f = new Float32Array(n);
     for (let i = 0; i < n; i++) { let v = raw.charCodeAt(2 * i) | (raw.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; f[i] = v / 32768; }
     const buf = out.createBuffer(1, n, 24000); buf.copyToChannel(f, 0);
-    const src = out.createBufferSource(); src.buffer = buf; src.connect(out.destination);
+    const src = out.createBufferSource(); src.buffer = buf; src.connect(outGain);
     const t = Math.max(out.currentTime + .03, next); src.start(t); next = t + buf.duration;
     if (!playing.size) setTalking(true);
     playing.add(src); src.onended = () => { playing.delete(src); if (!playing.size) setTalking(false); };

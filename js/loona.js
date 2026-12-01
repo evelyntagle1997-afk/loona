@@ -51,8 +51,12 @@ function pickVoice() { const vs = (window.speechSynthesis?.getVoices?.() || []).
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 // voz del equipo (respaldo): frase por frase para que no se corte (Chrome corta textos largos)
 // volumen de la voz: suave siempre y más bajo si hay música, para que no suene estridente
-let vVol = .75;
-async function voiceVol() { try { const M = await import('./music.js'); vVol = M.musicOn() ? .5 : .75; } catch { vVol = .75; } return vVol; }
+let vVol = .7;
+// niveles que Eve ajusta en Ajustes → IA → Loona (0 a 100)
+export const volPref = (k, d) => { try { const v = +localStorage.getItem(k); return localStorage.getItem(k) == null || isNaN(v) ? d : v; } catch { return d; } };
+export const setVolPref = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { } };
+async function voiceVol() { let on = false; try { on = (await import('./music.js')).musicOn(); } catch { } vVol = (on ? volPref('loonaVolMusica', 40) : volPref('loonaVol', 70)) / 100; return vVol; }
+export const liveVol = () => vVol;
 function sayDevice(text) {
   if (!('speechSynthesis' in window)) return Promise.resolve();
   if (!sysVoice) pickVoice();
@@ -468,6 +472,14 @@ function toggle() {
   startCall(fab || h('button'), heard);
 }
 // ajustes de Loona (van en Ajustes → IA, no en la luna)
+// deslizador de volumen (se guarda en el dispositivo); al soltarlo, Loona habla para que escuches cómo queda
+function volRow(label, key, def, sample) {
+  const out = h('b', { class: 'vol-n' }, volPref(key, def) + '%');
+  const r = h('input', { type: 'range', min: key === 'musicaDuck' ? 5 : 10, max: 100, step: 5, value: volPref(key, def), 'aria-label': label });
+  r.oninput = () => { out.textContent = r.value + '%'; setVolPref(key, +r.value); };
+  r.onchange = () => { if (sample) speak(sample); };
+  return h('label', { class: 'opt-range' }, h('span', { class: 'opt-hint' }, label), r, out);
+}
 export function loonaSettings() {
   const row = (label, opts, cur, set) => h('div', { class: 'ie-row' }, h('span', { class: 'opt-hint' }, label), ...opts.map(([k, n]) =>
     h('button', { class: 'chip' + (cur() === k ? ' on' : ''), onclick: e => { set(k); e.target.parentElement.querySelectorAll('.chip').forEach(b => b.classList.toggle('on', b === e.target)); } }, n)));
@@ -477,6 +489,9 @@ export function loonaSettings() {
     row('Si se acaba su voz de Google:', [['1', 'Voz del celular'], ['0', 'Solo texto']], () => backupVoice() ? '1' : '0', k => { try { localStorage.setItem('loonaBackupVoice', k); } catch { } }),
     row('Me empuja a estudiar:', [[true, 'Sí'], [false, 'No']], coachOn, setCoach),
     row('Meta diaria:', [[60, '1 h'], [120, '2 h'], [180, '3 h'], [240, '4 h'], [360, '6 h']], goal, setGoal),
+    volRow('Volumen de su voz:', 'loonaVol', 70, 'Así sueno sin música, Eve.'),
+    volRow('Su voz con música:', 'loonaVolMusica', 40, 'Así sueno cuando hay música.'),
+    volRow('Música mientras habla:', 'musicaDuck', 45, null),
     hfRow(),
     h('div', { class: 'ie-row' }, h('span', { class: 'opt-hint' }, 'Memoria:'),
       h('button', { class: 'chip', onclick: async () => { const m = await memoryText(); bubble(m ? 'Lo que recuerdo de nosotras:\n' + m.slice(0, 600) : 'Todavía no me acuerdo de nada. Cuéntame de ti cuando quieras.'); } }, 'Qué recuerdas'),
