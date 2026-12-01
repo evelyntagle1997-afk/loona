@@ -51,7 +51,7 @@ export async function put(rec, { origin = 'local', keepTime = false } = {}) {
   emit(rec, origin);
   return rec;
 }
-export async function get(id) { return tx('items', 'readonly', s => req(s.get(id))); }
+export async function get(id) { if (id == null || id === '') return undefined; return tx('items', 'readonly', s => req(s.get(id))); }   // sin id: nada (antes rompía la pantalla)
 export async function all(kind, includeDeleted = false) {
   const list = await tx('items', 'readonly', s => req(s.index('kind').getAll(kind)));
   return includeDeleted ? list : list.filter(r => !r.deleted);

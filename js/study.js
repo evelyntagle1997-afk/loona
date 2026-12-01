@@ -16,6 +16,12 @@ export async function renderStudy(app, go, { pdfId, nbId, exportOnly }) {
   const pdf = pdfId ? await db.get(pdfId) : null;
   let nb = nbId ? await db.get(nbId) : pdf?.notebook ? await db.get(pdf.notebook) : null;
   const subjectId = pdf?.subject || nb?.subject;
+  if (!subjectId) {   // ese PDF o cuaderno ya no existe en este dispositivo (borrado o todavía no llegó de la nube)
+    try { localStorage.setItem('wasStudying', '0'); localStorage.removeItem('lastStudy'); } catch { }
+    const { toast } = await import('./ui.js');
+    toast('Ese PDF o cuaderno no está en este dispositivo (se borró o aún no llega de la nube). Te llevo al inicio.', 5000);
+    return go('#/');
+  }
   const subject = await db.get(subjectId);
   const nbs = (await db.where('notebook', x => x.subject === subjectId)).sort((a, b) => (a.created || 0) - (b.created || 0));
   if (!nb || nb.deleted) nb = nbs[0];
