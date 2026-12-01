@@ -270,17 +270,20 @@ async function testVoice(k) {
 // prueba la clave de Gemini y dice en palabras simples qué pasa
 async function testKey(k, model) {
   if (!k) return 'Falta pegar la clave';
-  for (const m of [...new Set([model || 'gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.6-flash'])]) {
+  let busy = false;
+  for (const m of [...new Set([model || 'gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.6-flash', 'gemini-3.8-flash-lite', 'gemini-flash-lite-latest'])]) {
     let r; try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(k)}`, { method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: 'Responde solo: ok' }] }] }) }); }
     catch (e) { if (e.name === 'TimeoutError') continue; return 'Sin internet'; }
     if (r.ok) return '✓ Texto: funciona · ' + await Promise.race([testVoice(k), new Promise(res => setTimeout(() => res('Voz: tarda en responder (se probará al usarla)'), 30000))]);
     const t = await r.text();
     if (r.status === 404) continue;
+    if (r.status >= 500) { busy = true; continue; }   // 503: Google saturado con ese modelo; pruebo el siguiente
     if (r.status === 429) return 'La clave funciona, pero llegaste al límite gratis por hoy';
     if (/ACCESS_TOKEN_TYPE_UNSUPPORTED/.test(t)) return '✗ Google no acepta este tipo de clave (AQ.). Crea otra en AI Studio';
     if (r.status === 400 || r.status === 401 || r.status === 403) return '✗ Clave no válida (' + r.status + '). Cópiala otra vez';
     return '✗ Error ' + r.status;
   }
+  if (busy) return '✓ La clave es válida, pero Google está saturado ahora (error 503). Guárdala: Loona reintenta sola con otro modelo';
   return '✗ Google no respondió (o ningún modelo disponible). Revisa tu internet y prueba otra vez';
 }
 // zona tocable sobre un objeto de la foto (se ilumina al pasar el mouse y muestra qué hace)
