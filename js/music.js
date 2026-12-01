@@ -63,13 +63,15 @@ function fade(to, ms = 450) {
   };
   fadeRaf = requestAnimationFrame(step);
 }
+// ¿hay música sonando? (Loona baja su voz para no sonar por encima)
+export const musicOn = () => base != null || player?.getPlayerState?.() === 1;
 export function duck(on, reason = 'x') {
   if (!player?.getVolume) return;
   if (on) {
     if (player.getPlayerState?.() !== 1 && base == null) return;
     why.add(reason);
     if (base == null) base = player.getVolume();
-    fade(Math.max(4, Math.round(base * .18)), 400);
+    fade(Math.max(8, Math.round(base * .45)), 400);   // baja menos: la voz y la música quedan parejas, sin saltos estridentes
   } else {
     why.delete(reason);
     if (!why.size && base != null) { const b = base; base = null; setTimeout(() => { if (base == null && !why.size) fade(b, 900); }, 250); }

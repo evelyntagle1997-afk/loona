@@ -2364,3 +2364,22 @@ html.lite .ag-dije-in, html.lite .agenda.closed .ag-dije-out { animation: none !
 .pdf-page { box-shadow: 0 1px 1px rgba(0,0,0,.4), 0 18px 34px -14px rgba(0,0,0,.85), 0 0 0 1px #2a170e !important; }
 .study .divider::after { background: linear-gradient(180deg, #8a5a3c, #5a3624) !important; }
 .study .divider { background: linear-gradient(90deg, #160c08, #2e1d14 45%, #2e1d14 55%, #160c08) !important; }
+
+/* ============ v123: materia y cuaderno por dentro en MARRÓN vaca (sin negros) ============ */
+.leather-desk, .leather-strip, .pdf-pane, .nb-pane, .study, .study .pdf-pane, .study .nb-pane, .wh-disc, .wh-hub, .wh-tab, .dial-core {
+  background-image: radial-gradient(70% 45% at 18% 4%, rgba(255,225,190,.12), transparent 62%), radial-gradient(40% 60% at 100% 100%, rgba(20,10,6,.45), transparent 70%), url(../img/cuero.jpg), linear-gradient(160deg, #6b4129, #3d2418 70%, #2a170f) !important;
+  background-size: auto, auto, 384px, auto !important; background-blend-mode: normal, normal, soft-light, normal !important; background-color: #3b2418 !important; }
+.subject.leather-desk { background-image: radial-gradient(70% 60% at 50% 40%, transparent 40%, rgba(20,10,6,.55) 100%), url(../img/cuero.jpg), linear-gradient(160deg, #5a3624, #2e1a11 75%) !important; background-size: auto, 384px, auto !important; background-blend-mode: normal, soft-light, normal !important; }
+.leather-strip { box-shadow: inset 0 -5px 0 -1px #2a170f, 0 3px 0 0 transparent !important; border-bottom: 6px solid transparent !important; border-image: url(../img/vaca-real.webp) 30 round !important; }
+.subject .bar-title, .subject .sec-h { color: #e3c597 !important; -webkit-text-fill-color: #e3c597 !important; text-shadow: 0 1px 0 #1a0e08, 0 0 10px rgba(20,10,6,.8) !important; border-color: rgba(201,162,122,.35) !important; }
+.subject .empty, .subject .opt-hint { color: #d9c2a4 !important; }
+.subject .btn.primary { background: linear-gradient(180deg, #a8743f, #7a4e2c) !important; color: #fff6e8 !important; border-color: #5e3b29 !important; box-shadow: inset 0 1px 0 rgba(255,235,210,.3), 0 2px 6px rgba(20,10,6,.6) !important; }
+.subject .cover.small:not(.new) { background: linear-gradient(100deg, rgba(0,0,0,.55) 0, rgba(0,0,0,.08) 9%, transparent 14%), url(../img/vaca-real.webp) center / 220px, #3b2418 !important; background-blend-mode: normal !important; border: 1px solid #1a0f0a !important; }
+.subject .cover.small .cover-label { background: rgba(31,19,13,.82) !important; border: 1px solid rgba(201,162,122,.55) !important; }
+.subject .cover.small .cover-name { color: #e3c597 !important; -webkit-text-fill-color: #e3c597 !important; }
+.subject .cover.new { background: rgba(185,138,100,.16) !important; border: 1.5px dashed rgba(201,162,122,.55) !important; color: #e8d4b8 !important; }
+.subject .card-acts button, .subject .icon-btn { color: #e8d4b8 !important; }
+.pdf-card, .aud-row { background: rgba(42,26,18,.75) !important; border-color: #55392a !important; color: #F1E6D6 !important; }
+.pdf-card small { color: #C4A88C !important; }
+.pdf-pane::after, .nb-pane::after { border-color: rgba(230,200,160,.38) !important; }
+.nb-inner[data-tone=dark] { --dot: rgba(230,200,160,.18); }

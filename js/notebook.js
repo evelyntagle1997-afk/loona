@@ -18,7 +18,7 @@ const PAPERS = [
   { k: 'puntos', name: 'Puntos' }, { k: 'cuadricula', name: 'Cuadrícula' }, { k: 'rayas', name: 'Rayas' },
   { k: 'liso', name: 'Liso' }, { k: 'cornell', name: 'Cornell' },
 ];
-const PAPER_TONES = [{ k: 'negro', c: '#1d130e' }, { k: 'humo', c: '#3a271d' }, { k: 'crema', c: '#FBF5EC' }, { k: 'blanco', c: '#FFFDF9' }, { k: 'rosa', c: '#F8EDEB' }, { k: 'kraft', c: '#E9D9C2' }];
+const PAPER_TONES = [{ k: 'negro', c: '#2a1a12' }, { k: 'humo', c: '#3d2a1f' }, { k: 'crema', c: '#FBF5EC' }, { k: 'blanco', c: '#FFFDF9' }, { k: 'rosa', c: '#F8EDEB' }, { k: 'kraft', c: '#E9D9C2' }];
 const BLOCKS = [
   { k: 'titulo', name: 'Título con lettering', html: 'Mi tema', w: 520 },
   { k: 'gotico', name: 'Título gótico', html: 'Historia', w: 560 },

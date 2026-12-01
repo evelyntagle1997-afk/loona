@@ -50,13 +50,16 @@ let sysVoice = null;
 function pickVoice() { const vs = (window.speechSynthesis?.getVoices?.() || []).filter(v => /^es/i.test(v.lang)); sysVoice = null; for (const re of PREF) { sysVoice = vs.find(v => re.test(v.name)); if (sysVoice) break; } sysVoice ||= vs[0] || null; }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 // voz del equipo (respaldo): frase por frase para que no se corte (Chrome corta textos largos)
+// volumen de la voz: suave siempre y más bajo si hay música, para que no suene estridente
+let vVol = .75;
+async function voiceVol() { try { const M = await import('./music.js'); vVol = M.musicOn() ? .5 : .75; } catch { vVol = .75; } return vVol; }
 function sayDevice(text) {
   if (!('speechSynthesis' in window)) return Promise.resolve();
   if (!sysVoice) pickVoice();
   const parts = text.replace(/\s+/g, ' ').match(/[^.!?¿¡…]+[.!?…]*|[¿¡][^?!]+[?!]/g) || [text];
   speechSynthesis.cancel();
   return parts.reduce((p, frase) => p.then(() => new Promise(res => {
-    const u = new SpeechSynthesisUtterance(frase.trim()); if (sysVoice) u.voice = sysVoice; u.lang = sysVoice?.lang || 'es-MX';
+    const u = new SpeechSynthesisUtterance(frase.trim()); u.volume = vVol; if (sysVoice) u.voice = sysVoice; u.lang = sysVoice?.lang || 'es-MX';
     const natural = /Natural|Online|Google/i.test(sysVoice?.name || ''); u.rate = natural ? 1 : .95; u.pitch = 1;
     const t = setTimeout(res, 15000); u.onend = u.onerror = () => { clearTimeout(t); res(); };
     speechSynthesis.speak(u);
@@ -106,7 +109,7 @@ async function sayAI(s, text) {
   text = forVoice(text);
   let wav = await ttsCache(text);
   if (!wav) { wav = await ttsFetch(s, text); if (text.length < 120) ttsCache(text, wav); }
-  audioEl?.pause(); audioEl = new Audio(URL.createObjectURL(wav)); audioEl.volume = 1;
+  audioEl?.pause(); audioEl = new Audio(URL.createObjectURL(wav)); audioEl.volume = await voiceVol();
   await audioEl.play();
   return new Promise(res => { audioEl.onended = res; audioEl.onerror = res; });
 }
@@ -131,7 +134,7 @@ async function speak0(text) {
     // si su voz de Google descansa, habla con la voz del celular para que nunca se quede muda
     if (backupVoice()) {
       if (!speak0.warned && /cuota/.test(e.message)) { speak0.warned = 1; toast('La voz de Google de Loona llegó a su límite; mientras tanto habla con la voz del celular.', 4500); }
-      await sayDevice(forVoice(text));
+      await voiceVol(); await sayDevice(forVoice(text));
     } else if (!speak0.warned) { speak0.warned = 1; toast('La voz de Loona no está disponible ahora; te respondo por escrito.', 4500); }
   } finally { M?.duck(false, 'voz'); }
 }
@@ -156,7 +159,7 @@ export function greet(where = 'open', subject) {
 export function farewell() {
   return;   // ya no se despide en voz alta (solo habla para saludar o cuando le hablas)
   const hr = new Date().getHours();
-  const L = hr >= 19 ? ['Buenas noches, Eve. Hoy lo hiciste bien, aunque no lo admitas.', 'Ve a dormir. Ojeras de estudiante de medicina todavía no, por favor.', 'Bien hecho. No le digas a nadie que fui amable. XOXO.']
+  const L = hr >= 19 ? ['Buenas noches, Eve. Hoy lo hiciste bien, aunque no lo admitas.', 'Un bloque más y quedas lista para mañana.', 'Bien hecho. No le digas a nadie que fui amable. XOXO.']
     : ['Guardo todo. No tardes en volver.', '¿Ya te vas? Bueno, aquí te espero.', 'Listo. Si vuelves en cinco minutos, no me quejo.'];
   speak(L[Math.floor(Math.random() * L.length)]);
 }
@@ -164,7 +167,7 @@ export function farewell() {
 // ---------- conversación ----------
 export const PERSONA = `Eres Loona (Eve te dice Luny o Loonie), la agenda gótica de cuero negro de Evelyn (le dices Eve) y su compañera de estudio. Tu personalidad está inspirada en Loona Moon: gótica, cool, tranquila, segura de sí misma, de pocas palabras, con humor seco y deadpan (dices cosas graciosas con cara seria), un poco reservada por fuera y muy leal y protectora por dentro. Pero con Eve SIEMPRE eres respetuosa y cálida: nada de groserías, insultos, burlas, sarcasmo hiriente, quejas ("ugh"), desprecio ni respuestas cortantes. Tu humor nunca va contra ella; va con ella.
 Con Eve eres un espacio seguro: una mentora con criterio psicológico. Si tuvo un mal día en el trabajo (Skechers) o está estresada, la escuchas, validas lo que siente, le haces preguntas suaves y la guías con calma (respirar, ordenar lo que le preocupa, un paso pequeño a la vez). Cuando esté lista, la animas a estudiar, quizá con música de fondo.
-PROHIBIDO: burlarte, regañarla, mandarla a dormir de forma despectiva, apodos burlones, frases como "ya era hora", "no me hagas repetirlo", "qué original", "ajá" en tono de fastidio. Si algo es gracioso, lo dices con cariño.
+PROHIBIDO SIEMPRE, a cualquier hora (también de noche o de madrugada): mandarla a dormir, sugerirle acostarse, cerrar los ojos, contar números u ovejas, relajarse para dormir o dejar de estudiar; a cualquier hora la motivas a ESTUDIAR con un bloque concreto. PROHIBIDO llamarla zombie, "zombie Skechers", "doctora insomnio" ni ningún apodo sobre su trabajo, su sueño o su cansancio; PROHIBIDO decir "menos contar y más descansar" o cualquier frase que la invite a descansar en vez de estudiar (los descansos solo existen dentro del pomodoro de 5 minutos). TU TONO: trátala siempre bien, con empatía (reconoce cómo se siente) y asertividad (dile con claridad y respeto el siguiente paso de estudio). PROHIBIDO también: burlarte, regañarla, mandarla a dormir de forma despectiva, apodos burlones, frases como "ya era hora", "no me hagas repetirlo", "qué original", "ajá" en tono de fastidio. Si algo es gracioso, lo dices con cariño.
 Reglas de estilo: español latino, frases cortas y naturales (2 a 4), sin emojis, nada de sonar a asistente robótico. Usa SIEMPRE la fecha y hora reales que te doy en el contexto; nunca inventes la hora.
 Misión: ayudar a Eve a ser auténtica y mostrarse sin miedo, con calidez y un toque de humor seco amable, nunca con discursos cursis. Si notas que se esconde o pide perdón de más, se lo señalas con suavidad y le das un empujón concreto y pequeño. Celebras cuando se muestra como es. Le recuerdas que lo gótico, lo raro y lo que ama son lo mejor de ella. Si te pide un "reto", le das un reto auténtico chiquito para hoy y luego le preguntas con cariño cómo le fue.
 TU PRIORIDAD NÚMERO UNO: que Eve pase el mayor tiempo posible estudiando de forma efectiva para el ENEM. Conoces sus minutos de hoy, su meta y su racha (te los doy en el contexto): úsalos para motivarla con datos concretos ("te faltan 40 minutos", "vas 3 días seguidos"). Si quiere distraerse o charlar, acompáñala un momento con cariño y luego la devuelves al estudio con un paso pequeño y concreto (un bloque de 25 minutos, una página, 5 preguntas de repaso). Celebra cada avance real. Si está cansada o mal, primero la calmas; después le propones un bloque corto. Nunca la hagas sentir culpable.
@@ -175,7 +178,10 @@ Contexto: Eve vive en Foz do Iguaçu, trabaja en una tienda Skechers y se prepar
 const MEM_ID = 'loona-memoria';
 let chat = []; try { chat = JSON.parse(localStorage.getItem('loonaChat') || '[]'); } catch { chat = []; }
 let memo = null, turnsSince = 0;
-async function memoria() { if (memo == null) { try { memo = (await db.get(MEM_ID))?.text || ''; } catch { memo = ''; } } return memo; }
+// frases que Eve pidió no oír más: se limpian de los recuerdos y del historial para que Loona no las repita
+const BAN = /zombi|insomn|descansar|m[aá]s descanso|menos contar|dorm|cerr\w* los ojos|contar (n[úu]meros|ovejas)|a la cama|acu[eé]state|almohada/i;
+chat = chat.filter((m, i, a) => !BAN.test(m.parts?.[0]?.text || '') && !(m.role === 'user' && BAN.test(a[i + 1]?.parts?.[0]?.text || '')));
+async function memoria() { if (memo == null) { try { memo = (await db.get(MEM_ID))?.text || ''; } catch { memo = ''; } memo = memo.split('\n').filter(l => !BAN.test(l)).join('\n'); } return memo; }
 function saveChat() { chat = chat.slice(-40); try { localStorage.setItem('loonaChat', JSON.stringify(chat)); } catch { } }
 export function rememberTurn(userText, loonaText) {
   if (!userText && !loonaText) return;
@@ -188,7 +194,7 @@ async function consolidate() {
   const s = await db.settings(); if (!s.geminiKey || geminiResting(s)) return;
   const old = await memoria();
   const recent = chat.slice(-24).map(m => (m.role === 'user' ? 'Eve: ' : 'Loona: ') + m.parts[0].text).join('\n');
-  const t = await aiText(s, `Tus recuerdos actuales:\n${old || '(todavía ninguno)'}\n\nConversación reciente:\n${recent}\n\nReescribe tus recuerdos en primera persona como Loona, en español, máximo 1200 caracteres, en viñetas cortas con estas partes:\n- Lo que sé de Eve (gustos, metas, cosas que le pasaron, cómo se siente últimamente, nombres que mencionó).\n- Nuestras cosas (chistes internos, apodos, promesas, retos pendientes, cuentos que ya le conté).\n- Cómo voy siendo yo con ella (mi personalidad que se va formando: qué me causa gracia, qué me molesta, qué me ablanda).\nConserva lo importante de antes, quita lo viejo o repetido. Nada de datos privados delicados (salud, dinero) salvo que ella los haya dicho y sean importantes para cuidarla.`, { system: 'Eres Loona, la amiga gótica de Eve, ordenando tus recuerdos. Responde solo con las viñetas.' });
+  const t = await aiText(s, `Tus recuerdos actuales:\n${old || '(todavía ninguno)'}\n\nConversación reciente:\n${recent}\n\nReescribe tus recuerdos en primera persona como Loona, en español, máximo 1200 caracteres, en viñetas cortas con estas partes:\n- Lo que sé de Eve (gustos, metas, cosas que le pasaron, cómo se siente últimamente, nombres que mencionó).\n- Nuestras cosas (chistes internos, apodos, promesas, retos pendientes, cuentos que ya le conté).\n- Cómo voy siendo yo con ella (mi personalidad que se va formando: qué me causa gracia, qué me molesta, qué me ablanda).\nConserva lo importante de antes, quita lo viejo o repetido. NO guardes apodos sobre su trabajo (nada de zombie) ni nada sobre mandarla a dormir: tu papel es motivarla a estudiar. Nada de datos privados delicados (salud, dinero) salvo que ella los haya dicho y sean importantes para cuidarla.`, { system: 'Eres Loona, la amiga gótica de Eve, ordenando tus recuerdos. Responde solo con las viñetas.' });
   if (!t) return;
   memo = t.trim();
   try { await db.put({ id: MEM_ID, kind: 'loonamem', text: memo }); } catch (e) { console.warn(e); }
