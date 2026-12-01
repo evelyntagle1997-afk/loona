@@ -2417,3 +2417,12 @@ html.lite .ag-dije-in, html.lite .agenda.closed .ag-dije-out { animation: none !
 .pdf-pane .pdf-msg, .pdf-pane .empty { color: #F1E6D6 !important; background: rgba(31,19,13,.85); border: 1px solid #55392a; border-radius: 14px; padding: 16px 18px; margin: 24px auto; max-width: 460px; text-align: center; font-size: 15px; line-height: 1.45; }
 .pdf-msg-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
 .pdf-msg-tip { display: block; margin-top: 8px; color: #C4A88C; font-size: 13px; }
+
+/* v135: la hoja pasa de ABAJO hacia ARRIBA (igual que deslizas), como un cuaderno de espiral arriba */
+.pt-sheet .pt-face { transform-origin: 50% 0 !important; border-radius: 0 0 6px 6px !important; box-shadow: 0 -18px 40px -10px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.35) !important;
+  background: linear-gradient(180deg, rgba(0,0,0,.22), transparent 7%, transparent 80%, rgba(255,255,255,.45) 95%, rgba(0,0,0,.12)), linear-gradient(90deg, rgba(240,232,222,.62), rgba(214,204,192,.55)) !important; }
+.pt-sheet.fwd .pt-face { animation-name: ptUp !important; }
+.pt-sheet.back .pt-face { animation-name: ptDown !important; }
+.pt-sheet .pt-shade { background: linear-gradient(180deg, rgba(0,0,0,.35), transparent 60%) !important; }
+@keyframes ptUp { 0% { transform: rotateX(8deg) translateY(92%) skewX(-1deg); opacity: 0; filter: brightness(1.05); } 12% { opacity: .92; } 55% { transform: rotateX(95deg) translateY(10%) skewX(2deg); filter: brightness(.75); } 100% { transform: rotateX(178deg) translateY(0); opacity: 0; filter: brightness(.5); } }
+@keyframes ptDown { 0% { transform: rotateX(178deg); opacity: 0; filter: brightness(.5); } 15% { opacity: .9; } 50% { transform: rotateX(90deg); filter: brightness(.75); } 100% { transform: rotateX(4deg) translateY(92%); opacity: 0; filter: brightness(1.05); } }
