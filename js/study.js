@@ -48,6 +48,23 @@ export async function renderStudy(app, go, { pdfId, nbId, exportOnly }) {
 
   const studyEl = h('div', { class: 'study wheel-mode' });
   app.replaceChildren(studyEl);
+  // botón visible arriba a la izquierda: ir a la portada, a la materia, a otro cuaderno o PDF, o a otra materia
+  const goMenu = async () => {
+    const subs = (await db.all('subject')).filter(x => !x.deleted).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const pdfsHere = (await db.where('pdf', x => x.subject === subjectId && !x.deleted)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    let m;
+    const item = (ic, label, hash, cur) => h('button', { class: 'gm-item' + (cur ? ' on' : ''), html: icon(ic, 18) + '<span></span>', onclick: () => { m.close(); go(hash); } });
+    const it = (ic, label, hash, cur) => { const b = item(ic, label, hash, cur); b.querySelector('span').textContent = label; return b; };
+    const sec = (t, ...xs) => xs.length ? h('div', { class: 'gm-sec' }, h('p', { class: 'gm-h' }, t), ...xs) : null;
+    m = modal({ title: 'Ir a…', body: h('div', { class: 'gm' },
+      sec('Inicio', it('home', 'Portada (inicio y Ajustes)', '#/')),
+      sec(subject?.name || 'Esta materia', it('back', 'Ver la materia', `#/m/${subjectId}`),
+        ...nbs.map(n => it('book', n.name, pdf ? `#/e/${pdf.id}?nb=${n.id}` : `#/c/${n.id}`, n.id === nb.id)),
+        ...pdfsHere.map(p => it('pdf', p.name, `#/e/${p.id}?nb=${nb.id}`, p.id === pdf?.id))),
+      sec('Otras materias', ...subs.filter(x => x.id !== subjectId).map(x => it('book', x.name, `#/m/${x.id}`))),
+    ) });
+  };
+  studyEl.append(h('button', { class: 'go-menu', title: 'Ir a la portada, a la materia o a otro cuaderno', 'aria-label': 'Ir a la portada, a la materia o a otro cuaderno', html: icon('home', 18) + '<span>Menú</span>', onclick: goMenu }));
   studyEl.append(
     h('header', { class: 'bar leather-strip slim' },
       iconBtn('back', 'Volver a la materia', () => go(`#/m/${subjectId}`)),
