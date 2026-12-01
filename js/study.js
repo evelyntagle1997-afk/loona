@@ -88,6 +88,7 @@ export async function renderStudy(app, go, { pdfId, nbId, exportOnly }) {
   }
   // Sin barras: cada área tiene su rueda
   const act = {
+    goBack: () => go(`#/m/${subjectId}`), goHome: () => go('#/'),
     hasPdf: !!pdf,
     // PDF y hoja del cuaderno a la misma altura: cada uno muestra su página completa
     // PDF y hoja del mismo tamaño A4, automático cada vez que abres (se puede desactivar)

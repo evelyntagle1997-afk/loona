@@ -141,6 +141,11 @@ export class Wheel {
         k: 'view', cat: 'ver', group: 'all', icon: 'split', name: 'Vista: brillo, mostrar PDF, teclado y más', sub: () => [
           nb ? { icon: 'pdf', name: A.hasPdf ? 'Mostrar u ocultar el PDF' : 'Abrir un PDF al lado', on: A.hasPdf && A.mode() !== 'nb', run: () => A.togglePdf() }
             : { icon: 'book', name: 'Mostrar u ocultar el cuaderno', on: A.mode() !== 'pdf', run: () => A.setMode(A.mode() === 'pdf' ? 'split' : 'pdf') },
+          { icon: 'speaker', name: 'Volumen de la voz de Loona', run: async () => { const L = await import('./loona.js');
+            const row = (label, key, def, sample, min = 10) => ({ label, pct: 1, min: min / 100, max: 1, step: .05, value: L.volPref(key, def) / 100, set: v => L.setVolPref(key, Math.round(v * 100)), done: () => sample && L.speak(sample) });
+            this.slidersCard('Voz de Loona', [row('Su voz', 'loonaVol', 70, 'Así sueno sin música, Eve.'), row('Su voz con música', 'loonaVolMusica', 40, 'Así sueno con música.'), row('Música cuando habla', 'musicaDuck', 45, null, 5)]); } },
+          { icon: 'back', name: 'Volver a la materia', run: () => A.goBack() },
+          { icon: 'home', name: 'Ir a la portada (inicio y Ajustes)', run: () => A.goHome() },
           { icon: 'sun', name: 'Brillo a tu gusto', run: () => { const t = pv || nb; this.slidersCard('Brillo', [{ label: 'Brillo', min: .4, max: 1.3, step: .02, value: t.bright, set: v => t.setBright(v) }]); } },
           { icon: 'mic', name: 'Clases grabadas y transcripciones', run: () => A.audios() },
           { icon: 'keyboard', name: 'Teclado', group: 1, sub: () => this.kbItems() },
@@ -521,11 +526,11 @@ export class Wheel {
     this.pgBox?.remove();
     this.pgBox = h('div', { class: 'sl-box' }, ...rows.map(r => {
       const out = h('output', {}, fmt(r.value, r));
-      const inp = h('input', { type: 'range', min: r.min, max: r.max, step: r.step, value: r.value, oninput: e => { r.set(+e.target.value); out.textContent = fmt(+e.target.value, r); } });
+      const inp = h('input', { type: 'range', min: r.min, max: r.max, step: r.step, value: r.value, oninput: e => { r.set(+e.target.value); out.textContent = fmt(+e.target.value, r); }, onchange: () => r.done?.() });
       return h('label', { class: 'sl-row' }, h('span', {}, r.label), inp, out);
     }));
     this.cardEl.append(this.pgBox);
-    function fmt(v, r) { return ['Intensidad', 'Brillo', 'Volumen'].includes(r.label) ? Math.round(v * 100) + '%' : r.step < 1 ? (+v).toFixed(1) : Math.round(v); }
+    function fmt(v, r) { return r.pct || ['Intensidad', 'Brillo', 'Volumen'].includes(r.label) ? Math.round(v * 100) + '%' : r.step < 1 ? (+v).toFixed(1) : Math.round(v); }
   }
   // número de página escrito a mano, dentro de la tarjeta de la rueda (sin ventanas aparte)
   pageCard(pv) {
