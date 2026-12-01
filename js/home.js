@@ -261,7 +261,7 @@ async function medFact() {
 // prueba la voz de Loona (modelos de voz de Gemini)
 async function testVoice(k) {
   for (const m of ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts']) {
-    let r; try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(k)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: 'Hola' }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } } } }) }); } catch { return 'Voz: sin internet'; }
+    let r; try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(k)}`, { method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: 'Hola' }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } } } }) }); } catch (e) { if (e.name === 'TimeoutError') continue; return 'Voz: sin internet'; }
     if (r.ok) return '✓ Voz: funciona';
     if (r.status === 429) return '✗ Voz: se acabó el límite gratis de hoy';
   }
@@ -271,9 +271,9 @@ async function testVoice(k) {
 async function testKey(k, model) {
   if (!k) return 'Falta pegar la clave';
   for (const m of [...new Set([model || 'gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.6-flash'])]) {
-    let r; try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(k)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: 'Responde solo: ok' }] }] }) }); }
-    catch { return 'Sin internet'; }
-    if (r.ok) return '✓ Texto: funciona · ' + await testVoice(k);
+    let r; try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(k)}`, { method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: 'Responde solo: ok' }] }] }) }); }
+    catch (e) { if (e.name === 'TimeoutError') continue; return 'Sin internet'; }
+    if (r.ok) return '✓ Texto: funciona · ' + await Promise.race([testVoice(k), new Promise(res => setTimeout(() => res('Voz: tarda en responder (se probará al usarla)'), 30000))]);
     const t = await r.text();
     if (r.status === 404) continue;
     if (r.status === 429) return 'La clave funciona, pero llegaste al límite gratis por hoy';
@@ -281,7 +281,7 @@ async function testKey(k, model) {
     if (r.status === 400 || r.status === 401 || r.status === 403) return '✗ Clave no válida (' + r.status + '). Cópiala otra vez';
     return '✗ Error ' + r.status;
   }
-  return '✗ Ningún modelo disponible';
+  return '✗ Google no respondió (o ningún modelo disponible). Revisa tu internet y prueba otra vez';
 }
 // zona tocable sobre un objeto de la foto (se ilumina al pasar el mouse y muestra qué hace)
 function hot(cls, l, t, w, hh, label, fn) {
