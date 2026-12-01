@@ -2426,3 +2426,10 @@ html.lite .ag-dije-in, html.lite .agenda.closed .ag-dije-out { animation: none !
 .pt-sheet .pt-shade { background: linear-gradient(180deg, rgba(0,0,0,.35), transparent 60%) !important; }
 @keyframes ptUp { 0% { transform: rotateX(8deg) translateY(92%) skewX(-1deg); opacity: 0; filter: brightness(1.05); } 12% { opacity: .92; } 55% { transform: rotateX(95deg) translateY(10%) skewX(2deg); filter: brightness(.75); } 100% { transform: rotateX(178deg) translateY(0); opacity: 0; filter: brightness(.5); } }
 @keyframes ptDown { 0% { transform: rotateX(178deg); opacity: 0; filter: brightness(.5); } 15% { opacity: .9; } 50% { transform: rotateX(90deg); filter: brightness(.75); } 100% { transform: rotateX(4deg) translateY(92%); opacity: 0; filter: brightness(1.05); } }
+
+/* v136: como un libro — al deslizar de lado a lado, la hoja gira de derecha a izquierda */
+.pt-sheet.side .pt-face { transform-origin: 0 50% !important; border-radius: 0 6px 6px 0 !important; box-shadow: -18px 0 40px -10px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.35) !important;
+  background: linear-gradient(90deg, rgba(0,0,0,.22), transparent 7%, transparent 80%, rgba(255,255,255,.45) 95%, rgba(0,0,0,.12)), linear-gradient(180deg, rgba(240,232,222,.62), rgba(214,204,192,.55)) !important; }
+.pt-sheet.side.fwd .pt-face { animation-name: ptFwd !important; }
+.pt-sheet.side.back .pt-face { animation-name: ptBack !important; }
+.pt-sheet.side .pt-shade { background: linear-gradient(90deg, rgba(0,0,0,.35), transparent 60%) !important; }
