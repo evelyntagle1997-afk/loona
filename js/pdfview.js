@@ -154,11 +154,16 @@ export class PdfView {
   }
 
   async open() {
-    const blob = await db.getBlob(this.rec.blob) || (window.__fetchRemoteBlob && await window.__fetchRemoteBlob(this.rec.blob));
-    if (!blob) { this.pagesEl.append(h('p', { class: 'empty' }, 'Este PDF todavía no bajó de la nube. Revisa tu conexión y vuelve a abrirlo.')); return; }
-    this.data = new Uint8Array(await blob.arrayBuffer());
     const msg = h('p', { class: 'empty pdf-msg' }, 'Abriendo el PDF…');
     this.pagesEl.append(msg);
+    let blob = await db.getBlob(this.rec.blob);
+    if (!blob && window.__fetchRemoteBlob) {
+      // no está en este dispositivo: se baja de tu nube (avisa mientras, y no se queda colgado para siempre)
+      msg.textContent = 'Bajando el PDF de tu nube… (los PDF grandes tardan un poco)';
+      blob = await Promise.race([window.__fetchRemoteBlob(this.rec.blob), new Promise(r => setTimeout(() => r(null), 120000))]);
+    }
+    if (!blob) { msg.textContent = 'Este PDF todavía no bajó de la nube. Revisa tu conexión (Ajustes → Nube → Sincronizar ahora) y vuelve a abrirlo.'; return; }
+    this.data = new Uint8Array(await blob.arrayBuffer());
     try { this.doc = await this.loadDoc(); }
     catch (e) {
       console.warn(e);
