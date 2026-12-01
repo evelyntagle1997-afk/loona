@@ -7,7 +7,7 @@ import { talk, talkAudio, speak, isBusy, bubble, geminiResting } from './loona.j
 import { localCommand } from './cmds.js';
 
 const KEY = 'loonaHF';
-const WAKE = /\b(loona|luna|lona|lunna|louna|luny|luni|lunny|loonie|looney|loony|lunita|lúni|lunie|lunei)\b[,.!¿?\s]*/i;
+const WAKE = /(?<![a-záéíóúñü])(lo+na|lu+na|lona|lou?na|lu+n+[iyí]e?|loon(ie|y|ey)|lunita|l[uú]n[ií]|lunei|lunie)(?![a-záéíóúñü])[,.!¿?¡\s]*/i;
 let on = false, engine = null, follow = 0;
 const dummy = h('p');
 // muestra en la burbuja lo último que Loona oyó, para que sepas que te está escuchando

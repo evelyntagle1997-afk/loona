@@ -312,6 +312,8 @@ export function restingMsg(e) {
 }
 
 // Conversar mandando tu voz directo a Gemini (cuando el dictado del navegador no funciona)
+// sus nombres, como suenan al dictado (Loona, Luny, Loonie, Luni, Luna…)
+const CALLED = /(?<![a-záéíóúñü])(lo+na|lu+na|lona|lou?na|lu+n+[iyí]e?|loon(ie|y|ey)|lunita|l[uú]n[ií]|lunei|lunie)(?![a-záéíóúñü])[,.!¿?¡\s]*/i;
 async function talkAudio(blob, heard, { wake = false } = {}) {
   await refreshAgendaCtx();
   const s = await db.settings();
@@ -322,9 +324,13 @@ async function talkAudio(blob, heard, { wake = false } = {}) {
   try {
     const out = await aiText(s, '', { history: chat.slice(-10), system: PERSONA + ORDERS + nowCtx() + await memCtx(), fast: true, parts: [
       { inline_data: { mime_type: (blob.type || 'audio/webm').split(';')[0], data: b64 } },
-      { text: 'Eso es un audio de Eve hablándote. ' + (wake ? 'IMPORTANTE: el micrófono está siempre abierto. Si en el audio Eve NO te llama por tu nombre (Loona, Luna, Lona, Luny, Loonie o Luni) o no te habla a ti, responde solo la palabra IGNORAR y nada más. ' : '') + SING + ' Responde exactamente en este formato:\nDIJO: (lo que dijo o cantó, en una línea)\nLOONA: (tu respuesta)\n(y la línea ACCION solo si te pidió una orden o cantó/tarareó una canción)' }] });
-    if (/^\s*IGNORAR\b/i.test(out)) { heard.textContent = ''; return 'ignored'; }
+      { text: 'Eso es un audio de Eve hablándote. ' + (wake ? 'IMPORTANTE: el micrófono está siempre abierto. Tu nombre es Loona y Eve también te dice Luny, Loonie o Luni (puede sonar como Luna, Lúni, Lona o Luní, con acento peruano o brasileño): si dice cualquiera de esos nombres, SÍ te está llamando, aunque solo diga tu nombre (entonces respóndele algo corto como «¿Sí, Eve?»). Solo si en el audio no aparece ninguno de esos nombres y no te habla a ti, escribe igual la línea DIJO y en la línea LOONA pon solo IGNORAR. ' : '') + SING + ' Responde exactamente en este formato:\nDIJO: (lo que dijo o cantó, en una línea)\nLOONA: (tu respuesta)\n(y la línea ACCION solo si te pidió una orden o cantó/tarareó una canción)' }] });
     const dijo = (out.match(/DIJO:\s*(.*)/i) || [])[1]?.trim() || '';
+    // si Gemini dice que no la llamaste pero en lo que oyó está su nombre, igual te responde (antes decía «no me llamaste» por error)
+    if (/^\s*(LOONA:\s*)?IGNORAR\b/im.test(out.replace(/DIJO:.*\n?/i, ''))) {
+      if (dijo && CALLED.test(dijo)) { heard.textContent = '«' + dijo + '»'; const rest = dijo.replace(CALLED, '').replace(/^[\s,.!¿?¡]+/, ''); return rest.length > 2 ? talk(dijo) : (await speak('¿Sí, Eve? Aquí estoy.'), 'ok'); }
+      heard.textContent = ''; return 'ignored';
+    }
     // si lo que dijo es una orden simple, la hago yo misma (más fiable)
     const lc = dijo && localCommand(dijo);
     if (lc && !/ACCION:\s*buscar/i.test(out)) { heard.textContent = '«' + dijo + '»'; const r = lc.act ? await doAction(lc.act) : null; if (lc.say) await speak(lc.say); return r === 'bye' ? 'bye' : 'ok'; }
